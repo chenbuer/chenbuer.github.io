@@ -10,9 +10,9 @@ tags: 网络
 <!--more-->
 ### 一、测试网络结构
 ![测试网络](/images/WireGuard配置方法/测试网络.png)
-- 公网网段(这个是模拟的，**不用管**)： 172.16.0.0/24
-- br-lan网段：10.0.0.0/24
-- WireGuard网段（**这个是需要在wireguard里面配置的**）：192.168.100.0/24
+- 公网区域，ipv6地址
+- wireguard网段（**这个是需要在wireguard里面配置的**）：192.168.100.1/24
+- 家庭home网段（br-lan网段）：172.16.0.0/12
 
 ### 二、配置WireGuard
 大概过程分为：
@@ -61,53 +61,54 @@ config wireguard_wg0
 PrivateKey = 《iPhone的private》
 Address = 192.168.100.2
 # ListenPort not defined
-DNS = 10.0.0.1
+DNS = 172.16.0.1
 
 [Peer]
 PublicKey = AkVgVs2lcYUs5UtpD04RJPBSbnpKklzZQ4/3AK9uTH0=
 PresharedKey = AO5DXGfwDwm0WgQqTuPIvHpVeOwAdZeUOG0qQXhFPzI=
 AllowedIPs = 0.0.0.0/0, ::/0
-Endpoint = 172.16.0.6:8890
+Endpoint = home.chenbuer.com:8890
 PersistentKeepAlive = 25
 ```
 3. **pc**的配置：
-为了分流，配置AllowedIPs 为 192.168.10.0/0, 10.0.0.0/0   这样，pc上只有这两个网段的流量经过WireGuard，其他不从这里走。
+为了分流，配置AllowedIPs 为 192.168.10.0/0, 172.16.0.0/0   这样，pc上只有这两个网段的流量经过WireGuard，其他不从这里走。
 ```shell
 [Interface]
 PrivateKey = 《pc的privateky》
 Address = 192.168.100.3
 # ListenPort not defined
-DNS = 10.0.0.1
+DNS = 172.16.0.1
 
 [Peer]
 PublicKey = AkVgVs2lcYUs5UtpD04RJPBSbnpKklzZQ4/3AK9uTH0=
 PresharedKey = s4ZLhXba8bEEJW+Zc8T9qDlbu2f1I6bRyejBrMWCbS4=
-AllowedIPs = 192.168.10.0/0, 10.0.0.0/0
-Endpoint = 172.16.0.6:8890
+AllowedIPs = 192.168.10.0/0, 172.16.0.0/0
+Endpoint = home.chenbuer.com:8890
 PersistentKeepAlive = 25
 ```
 
 ### 三、遇到的问题
 由于WireGuard使用人数不多，很多问题网络上没有完整解释。
 #### 问题1：配置完成后无法正确握手
-防火墙问题，需要配置openwrt允许wireguard来握手。`网络 -> 防火墙 -> 通信规则 -> 添加`：
+防火墙问题，需要配置openwrt允许wireguard来握手。
+1. **关闭光猫防火墙**。将光猫改成桥接模式，用ImmortaWRT/openWRT来拨号；或者你有别的方法来关闭光猫的防火墙
+2. `网络 -> 防火墙 -> 通信规则 -> 添加`：
 ```
     名称:allow-wireguard-handshake
     协议：UDP
     源区域:wan
     目标区域：设备
-    目标地址：172.16.0.6  #openwrt的wan口地址，相当于拨号获得
+    目标地址：home.chenbuer.com  #openwrt的wan口地址，相当于拨号获得。或者直接填为空，默认指向“改设备”（即路由器）
     目标端口：8890  # wireguard配置在8890端口
 ```
+**目标地址为空即可！！**
 
 #### 问题2：可以正确握手，但是无法利用局域网br-lan网络
 1. 在openwrt命令行中查看路由信息：
 ```shell
-default via 172.16.0.1 dev eth0  src 172.16.0.6
-10.0.0.0/24 dev br-lan scope link  src 10.0.0.1
-172.16.0.0/24 dev eth0 scope link  src 172.16.0.6
+> ip route show
 ```
-没有192.168.100.0/24网段的路由信息，在openwrt上运行：
+全都是家里br-lan网段的路由，没有192.168.100.0/24网段的路由信息，在openwrt上运行：
 ```shell
 ip route add 192.168.100.0/24 dev wg0
 ```
